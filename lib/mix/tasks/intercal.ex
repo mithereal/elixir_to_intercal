@@ -6,23 +6,25 @@ defmodule Mix.Tasks.Intercal do
   def run(args) do
     {opts, positional, _invalid} =
       OptionParser.parse(args,
-        strict: [out: :string, run: :boolean, ick: :boolean, input: :string],
-        aliases: [o: :out, r: :run, i: :input]
+        strict: [out: :string, run: :boolean, ick: :boolean, input: :string, stats: :boolean],
+        aliases: [o: :out, r: :run, i: :input, s: :stats]
       )
 
     case positional do
       [file_path] ->
         unless File.exists?(file_path), do: Mix.raise("File not found: #{file_path}")
 
-        intercal_code = file_path |> File.read!() |> ElixirToIntercal.compile()
+        {intercal_code, stats} = file_path |> File.read!() |> ElixirToIntercal.compile_with_stats()
         input = Keyword.get(opts, :input, "")
 
         if out_path = opts[:out] do
           File.write!(out_path, intercal_code <> "\n")
           Mix.shell().info("Wrote INTERCAL source to #{out_path}")
         else
-          unless opts[:run] || opts[:ick], do: Mix.shell().info(intercal_code)
+          unless opts[:run] || opts[:ick] || opts[:stats], do: Mix.shell().info(intercal_code)
         end
+
+        if opts[:stats], do: print_stats(stats)
 
         cond do
           opts[:ick] ->
@@ -38,8 +40,19 @@ defmodule Mix.Tasks.Intercal do
         end
 
       _ ->
-        Mix.raise("Usage: mix intercal <file.exs> [--out file.i] [--run] [--ick] [--input str]")
+        Mix.raise("Usage: mix intercal <file.exs> [--out file.i] [--run] [--ick] [--stats] [--input str]")
     end
+  end
+  defp print_stats(stats) do
+    Mix.shell().info("""
+    === INTERCAL Compilation Stats ===
+      Total Statements : #{stats.total_statements} (#{stats.user_statements} user + #{stats.total_statements - stats.user_statements} stdlib)
+      PLEASE Count     : #{stats.please_count} (#{stats.politeness_pct}% politeness)
+      Registers Used   : #{stats.registers_allocated} (.10.. / :10..)
+      Arrays Used      : #{stats.arrays_allocated} (,1.. / ;1..)
+      Functions        : #{stats.functions_compiled}
+    ==================================
+    """)
   end
 
   defp run_with_ick!(intercal_code, existing_out, input) do

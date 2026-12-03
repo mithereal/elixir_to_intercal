@@ -50,7 +50,6 @@ defmodule IntercalTest do
     i_code = ElixirToIntercal.compile(source)
     assert IntercalVM.run(i_code) == "I\nII\nIV\n"
   end
-
   test "2D arrays, native mingle/select, and WRITE IN spelled-out input" do
     source = """
     n = IO.gets()
@@ -88,5 +87,28 @@ defmodule IntercalTest do
       end)
 
     assert String.trim(direct_out) == "X"
+  end
+
+  @tag :tmp_dir
+  test "mix intercal --stats prints metrics and keeps politeness within 20%..33%", %{tmp_dir: tmp_dir} do
+    src_path = Path.join(tmp_dir, "stats_demo.exs")
+
+    File.write!(src_path, """
+    def double(x), do: x * 2
+    arr = array(3)
+    arr[0] = double(21)
+    IO.inspect(arr[0])
+    """)
+
+    {_code, stats} = src_path |> File.read!() |> ElixirToIntercal.compile_with_stats()
+    assert stats.politeness_pct >= 20.0 and stats.politeness_pct <= 33.3
+    assert stats.functions_compiled == 1
+    assert stats.arrays_allocated == 1
+
+    cli_out = capture_io(fn -> Mix.Tasks.Intercal.run([src_path, "--stats"]) end)
+    assert cli_out =~ "=== INTERCAL Compilation Stats ==="
+    assert cli_out =~ "#{stats.politeness_pct}% politeness"
+    assert cli_out =~ "Arrays Used      : 1"
+    assert cli_out =~ "Functions        : 1"
   end
 end
